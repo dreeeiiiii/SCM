@@ -1,0 +1,11 @@
+@import "tailwindcss";
+
+@layer components {
+  .glass-card {
+    @apply bg-white/80 backdrop-blur-md border border-white/20 shadow-xl;
+  }
+}
+
+body {
+  @apply bg-slate-50 antialiased text-slate-900;
+}
