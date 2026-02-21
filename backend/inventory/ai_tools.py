@@ -2,15 +2,15 @@
 from .models import StockItem, PurchaseOrder
 from django.db.models import F
 
-def get_low_stock_report():
+def get_low_stock_report() -> str:
     """
     Returns a string report of all products currently below their reorder level.
     Use this when the user asks about stock status or items running out.
     """
-    # We use select_related to make the query more efficient
+    # .all() ensures the query executes immediately to avoid lazy-loading hangs
     low_stock = StockItem.objects.select_related('product').filter(
         quantity__lt=F('product__reorder_level')
-    )
+    ).all()
     
     if not low_stock.exists():
         return "All stock levels are currently healthy."
@@ -21,9 +21,10 @@ def get_low_stock_report():
     ]
     return "Low Stock Report:\n" + "\n".join(report_lines)
 
-def get_order_status(order_number: str):
+def get_order_status(order_number: str) -> str:
     """
     Retrieves the current status and expected delivery for a specific Purchase Order.
+    
     Args:
         order_number: The PO number, e.g., 'PO-2026-0001'
     """
@@ -34,5 +35,5 @@ def get_order_status(order_number: str):
     except PurchaseOrder.DoesNotExist:
         return f"Error: Purchase Order '{order_number}' was not found in the system."
 
-# This list will be imported into your views.py
+# This list is passed to the genai.Client in views.py
 tools = [get_low_stock_report, get_order_status]

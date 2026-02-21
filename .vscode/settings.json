@@ -5,5 +5,6 @@
         "titleBar.activeForeground": "#FCFAF9"
     },
     "python-envs.defaultEnvManager": "ms-python.python:system",
+    "python.defaultInterpreterPath": "C:\\Users\\dreiiiii\\AppData\\Local\\Microsoft\\WindowsApps\\python3.11.exe",
     "python-envs.pythonProjects": []
 }

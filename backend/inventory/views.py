@@ -1,13 +1,37 @@
-# --- PERMANENT FIX: Load Environment Variables ---
-from dotenv import load_dotenv  # Ensure python-dotenv is installed
-load_dotenv()
-
+# 1. Standard library imports MUST be at the very top
 import os
-from datetime import timedelta
+import socket
+import ssl
 
-# NEW SDK IMPORTS
+# 2. Third-party environment setups
+from dotenv import load_dotenv  
+load_dotenv()
+import certifi
+
+# --- START NUCLEAR NETWORK PATCH ---
+# A. Kill all hidden Windows proxies (VPNs, custom DNS, Antivirus) that break httpx
+os.environ['http_proxy'] = ''
+os.environ['https_proxy'] = ''
+os.environ['HTTP_PROXY'] = ''
+os.environ['HTTPS_PROXY'] = ''
+os.environ['all_proxy'] = ''
+os.environ['ALL_PROXY'] = ''
+
+# B. Force Python to use the certifi bundle for all SSL connections
+os.environ['SSL_CERT_FILE'] = certifi.where()
+os.environ['SSL_CERT_DIR'] = certifi.where()
+
+# C. Force IPv4 instead of IPv6 to prevent socket timeouts
+old_getaddrinfo = socket.getaddrinfo
+def new_getaddrinfo(*args, **kwargs):
+    responses = old_getaddrinfo(*args, **kwargs)
+    return [response for response in responses if response[0] == socket.AF_INET]
+socket.getaddrinfo = new_getaddrinfo
+# --- END NUCLEAR NETWORK PATCH ---
+
+# 3. Project-specific imports
+from datetime import timedelta
 from google import genai
-from google.genai import types
 import resend
 
 from django.contrib.auth.models import User
@@ -36,67 +60,70 @@ from .serializers import (
 
 # --- EXTERNAL API CONFIGURATION ---
 
-# Verify Resend Key at Startup
+# Verify Resend Key
 RESEND_KEY = os.environ.get("RESEND_API_KEY")
 if not RESEND_KEY:
-    print("❌ ERROR: RESEND_API_KEY is not set in your .env file!")
+    print("❌ ERROR: RESEND_API_KEY is not set!")
 else:
     resend.api_key = RESEND_KEY
 
-# Verify and Configure Gemini using NEW SDK
+# 2026 SDK Pattern: Create a single Client object
 GEMINI_KEY = os.environ.get("GEMINI_API_KEY")
+ai_client = None
+
 if not GEMINI_KEY:
-    print("❌ ERROR: GEMINI_API_KEY is not set in your .env file!")
+    print("❌ ERROR: GEMINI_API_KEY is not set in .env!")
 else:
-    # Initialize the new Client
-    client = genai.Client(api_key=GEMINI_KEY)
+    # Initialize the client (The Nuclear Patch above handles the SSL now)
+    ai_client = genai.Client(api_key=GEMINI_KEY)
 
 
-# --- AI HELP CENTER (UPGRADED TO NEW SDK) ---
+# --- AI HELP CENTER (CLEANED FOR 2026 SDK) ---
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def ai_assistant_view(request):
     """
-    Super-powered AI Assistant endpoint using the 2026 google-genai SDK.
-    Enables automatic function calling to query real SCM data.
+    Unified AI Assistant for SCMS. 
+    Automatic function calling is enabled by default in the Client.
     """
     user_message = request.data.get('message')
     if not user_message:
         return Response({"error": "Message is required"}, status=400)
 
-    # 2026 Stable Models for Paid/Linked Billing Tier
-    model_names = ['gemini-2.0-flash', 'gemini-1.5-flash']
+    if not ai_client:
+        return Response({"error": "AI Client not initialized. Check .env"}, status=500)
 
-    last_error = None
-    for model_name in model_names:
-        try:
-            print(f"🔗 Connecting to {model_name}...")
+    # Use the 2026 stable model string
+    model_id = 'gemini-1.5-flash-latest'
 
-            response = client.models.generate_content(
-                model=model_name,
-                contents=user_message,
-                config=types.GenerateContentConfig(
-                    tools=tools,
-                    system_instruction=(
-                        "You are the SCM Engine Assistant. You have access to real-time inventory "
-                        "and order data via tools. Use your tools to verify stock levels or order "
-                        "statuses before answering."
-                    )
-                )
-            )
-            # If successful, return the reply
-            return Response({"reply": response.text}, status=200)
+    try:
+        print(f"🔗 SCMS Engine connecting to {model_id}...")
 
-        except Exception as e:
-            last_error = str(e)
-            print(f"⚠️ {model_name} failed: {last_error}")
-            continue
+        # 2026 SDK Pattern: Simple, direct call
+        response = ai_client.models.generate_content(
+            model=model_id,
+            contents=user_message,
+            config={
+                'tools': tools,  # Functions from ai_tools.py
+                'system_instruction': (
+                    "You are the SCM Engine Assistant. You have access to real-time inventory "
+                    "and order data via tools. Always use your tools to verify stock levels "
+                    "or order statuses before answering. Be concise and professional."
+                ),
+                'http_options': {'timeout': 30} 
+            }
+        )
 
-    # If all models fail, return the last error encountered
-    return Response({"error": f"AI Engine Connection Failed: {last_error}"}, status=500)
+        return Response({"reply": response.text}, status=200)
 
-
+    except Exception as e:
+        print(f"⚠️ AI Engine error: {str(e)}")
+        return Response({
+            "error": "AI Engine failure.",
+            "details": str(e)
+        }, status=500)
+      
 # --- AUTHENTICATION & PROFILE ---
 
 @api_view(['POST'])
